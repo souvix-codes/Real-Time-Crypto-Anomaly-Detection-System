@@ -1,0 +1,2 @@
+# Show SQL files alongside Python in GitHub's Languages bar
+*.sql linguist-detectable=true linguist-language=SQL
