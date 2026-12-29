@@ -16,6 +16,16 @@
   <img src="docs/OHLCV%20Oneday-1790816352287.png" alt="BTC/USD OHLCV candlestick dashboard in Grafana" width="900">
 </p>
 
+<p align="center">
+  <a href="#overview">Overview</a> •
+  <a href="#how-it-works">How It Works</a> •
+  <a href="#architecture">Architecture</a> •
+  <a href="#anomaly-detection-logic">Anomaly Detection</a> •
+  <a href="#getting-started">Getting Started</a> •
+  <a href="#grafana-dashboard-sql">Grafana SQL</a> •
+  <a href="#known-limitations--planned-improvements">Roadmap</a>
+</p>
+
 ---
 
 ## Overview
@@ -32,6 +42,22 @@ This project streams live crypto and equity price ticks from the [Twelve Data We
 - **Pre-trained model artifacts included:** Saved `.joblib` models for `BTC/USD` and `AAPL` in `ml/saved_models/`
 - **3 CLI run modes:** Run ingestion and ML together (`all`), ingestion only (`ingest`), or anomaly detection only (`ml`)
 - **Built-in shock simulator:** Inject synthetic crashes, pumps, or volatility spikes to test alerting end to end
+
+---
+
+## How It Works
+
+When you run `python main.py`, the project starts two components side by side: the **WebSocket ingestion client** on the main thread and the **ML anomaly worker** on a background thread. Data flows through the system in 7 steps:
+
+1. **Stream live market prices** — The ingestion script (`ingestion/tests/main.py`) connects to the Twelve Data WebSocket API and subscribes to `BTC/USD`, `ETH/USD`, `MSFT`, and `AAPL`. *(A separate batched writer in `ingestion/websocket_server/websocket_test.py` can also buffer ticks and flush every `100` rows or `2` seconds.)*
+2. **Validate and normalize each tick** — Before touching the database, the handler keeps only `price` events that include both a `symbol` and a non-null `price`, converts the Unix timestamp to UTC, and casts `price` to a float. Non-price and incomplete messages are skipped.
+3. **Store raw ticks in TimescaleDB** — Valid ticks are inserted into the `crypto_ticks` hypertable on Tiger Cloud (`database/connection.py`), which partitions records by time so recent queries stay fast as data grows.
+4. **Roll ticks into OHLCV candles** — TimescaleDB continuous aggregates convert raw ticks into pre-computed `one_minute_candle` (`database/continuous_aggregate.sql`) and `one_day_candle` (`database/one_day_aggregate.sql`) views containing open, high, low, close, and volume. *(Note: the scheduled refresh policy in `database/refresh_policy.sql` currently refreshes `one_day_candle` daily.)*
+5. **Compute rolling market features** — Every **5 seconds**, `ml/worker.py` fetches the latest **60** 1-minute candles per symbol (falling back to raw `crypto_ticks` if candles are unavailable). `ml/features.py` turns that window into **6** features over a **20-bar** rolling window: return %, high–low spread %, candle body %, price Z-score, rolling volatility, and volume surge ratio.
+6. **Score and classify anomalies** — `ml/anomaly_detector.py` passes the latest feature row into the symbol's saved `IsolationForest` model (`BTC/USD` or `AAPL`) and maps its output to a `0.0–1.0` risk score. Fixed threshold rules run alongside the model to label clear moves as `FLASH_CRASH`, `PUMP_SPIKE`, `VOLATILITY_BURST`, `VOLUME_SHOCK`, or `MULTIVARIATE_OUTLIER` (if a symbol has no saved model yet, it falls back to a Z-score and return-based score).
+7. **Store alerts and visualize in Grafana** — Every scored point is written to the `market_anomalies` hypertable (`database/anomaly_schema.sql`). Flagged events are logged to the terminal immediately, and Grafana polls TimescaleDB every **5 seconds** to plot candlesticks, risk scores, alert logs, and anomaly markers.
+
+> **Testing without waiting for a crash:** Run `python -m ml.simulator --symbol BTC/USD --type crash` in a second terminal while the pipeline is running. It writes synthetic crash, pump, or volatility ticks into `crypto_ticks` so you can watch the ML worker and Grafana react end to end.
 
 ---
 
