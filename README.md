@@ -13,10 +13,6 @@
 </p>
 
 <p align="center">
-  <img src="docs/OHLCV%20Oneday-1790816352287.png" alt="BTC/USD OHLCV candlestick dashboard in Grafana" width="900">
-</p>
-
-<p align="center">
   <a href="#overview">Overview</a> •
   <a href="#how-it-works">How It Works</a> •
   <a href="#architecture">Architecture</a> •
@@ -57,7 +53,23 @@ When you run `python main.py`, the project starts two components side by side: t
 6. **Score and classify anomalies** — `ml/anomaly_detector.py` passes the latest feature row into the symbol's saved `IsolationForest` model (`BTC/USD` or `AAPL`) and maps its output to a `0.0–1.0` risk score. Fixed threshold rules run alongside the model to label clear moves as `FLASH_CRASH`, `PUMP_SPIKE`, `VOLATILITY_BURST`, `VOLUME_SHOCK`, or `MULTIVARIATE_OUTLIER` (if a symbol has no saved model yet, it falls back to a Z-score and return-based score).
 7. **Store alerts and visualize in Grafana** — Every scored point is written to the `market_anomalies` hypertable (`database/anomaly_schema.sql`). Flagged events are logged to the terminal immediately, and Grafana polls TimescaleDB every **5 seconds** to plot candlesticks, risk scores, alert logs, and anomaly markers.
 
-> **Testing without waiting for a crash:** Run `python -m ml.simulator --symbol BTC/USD --type crash` in a second terminal while the pipeline is running. It writes synthetic crash, pump, or volatility ticks into `crypto_ticks` so you can watch the ML worker and Grafana react end to end.
+### Project Demo & Screenshot
+
+<p align="center">
+  <img src="docs/grafana-dashboard-cropped.png" alt="Cropped Grafana BTC/USD OHLCV candlestick chart with 5s auto-refresh" width="900">
+</p>
+
+- **What the screenshot shows:** A live Grafana candlestick chart (`OHLCV-Oneday`) reading TimescaleDB candles for `BTC/USD` from `2026-09-30 23:01` to `2026-10-01 00:58` with **5-second auto-refresh** enabled. Each 5-minute candle summarizes open, high, low, and close prices between roughly **\$83,450** and **\$83,850** (green when close ≥ open, red when close < open). *(Note: anomaly annotation markers are configured via SQL in the [Grafana Dashboard SQL](#grafana-dashboard-sql) section and are not shown in this capture.)*
+- **Quick demo run:**
+  1. Start ingestion and ML scoring together in terminal 1:
+     ```bash
+     python main.py
+     ```
+  2. In terminal 2, inject a synthetic shock (`crash`, `pump`, or `volatility`) to test the pipeline without waiting for a real market move:
+     ```bash
+     python -m ml.simulator --symbol BTC/USD --type crash --steps 12
+     ```
+  3. Watch terminal 1 print the alert (type, score, price, 1m return, and Z-score) as `ml/worker.py` flags the shock and writes it to `market_anomalies`.
 
 ---
 
@@ -137,7 +149,9 @@ Real-Time-Crypto-Anomaly-Detection-System/
 │   ├── refresh_policy.sql         # Daily refresh policy for one_day_candle
 │   └── schema.sql                 # crypto_assets table & schema check queries
 ├── docs/
-│   └── OHLCV Oneday-1790816352287.png
+│   ├── grafana-dashboard-cropped.png
+│   ├── OHLCV Oneday-1790816352287.png
+│   └── OHLCV Oneday-1790816472946.png
 ├── ingestion/
 │   ├── tests/
 │   │   ├── config.py              # Environment config & batch settings
