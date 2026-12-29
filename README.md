@@ -31,7 +31,7 @@ An end-to-end Python and SQL pipeline that streams live prices from the **Twelve
 - **Pre-storage validation:** Filters out non-price and incomplete ticks; optional batched writer (`100` rows or `2s`)
 - **Time-series storage:** TimescaleDB hypertables (`crypto_ticks`, `market_anomalies`) and 1-minute / 1-day OHLCV continuous aggregates
 - **Hybrid ML scoring:** `IsolationForest` (`100` trees, `6` rolling features, `0.03` contamination) combined with clear alert rules
-- **Modular CLI:** Run ingestion and ML together (`all`), or independently (`ingest`, `ml`), plus a shock simulator for testing
+- **Flexible run options:** Run data ingestion and anomaly detection together, or run either one on its own, plus a shock simulator for testing
 
 ---
 
@@ -116,7 +116,9 @@ cp .env.example .env         # add TIMESCALE_SERVICE_URL & TWELVE_DATA_API_KEY
 
 # 3. Initialize database and start pipeline
 python database/init_db.py
-python main.py               # or: --mode ingest | --mode ml
+python main.py               # runs both ingestion and anomaly detection
+# python main.py --mode ingest   (data ingestion only)
+# python main.py --mode ml       (anomaly detection only)
 ```
 
 To score historical 1-minute candles (`BTC/USD`, `AAPL`): `python -m ml.backfill`
@@ -128,7 +130,7 @@ For Grafana panels, connect Grafana to Tiger Cloud via PostgreSQL and adapt the 
 ## Project Structure
 
 ```text
-├── main.py                        # Starts ingestion + ML worker (--mode all|ingest|ml)
+├── main.py                        # Entry point (runs both, or ingestion/ML alone)
 ├── database/                      # Connection helper, SQL schemas, aggregates, Grafana queries
 ├── ingestion/
 │   ├── tests/main.py              # Live WebSocket ingestion & validation
