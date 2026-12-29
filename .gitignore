@@ -1,0 +1,26 @@
+# Environment & secrets
+.env
+**/.env
+*.env
+!.env.example
+tiger-cloud-*-credentials.env
+
+# Python virtual environments & cache
+.venv/
+venv/
+**/venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local IDE configuration (contains local DB host settings)
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Separate unrelated scratch directory
+RealTime_FraudDetection_Model/
